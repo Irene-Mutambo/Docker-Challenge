@@ -2,6 +2,18 @@
 
 > **Goal:** Build my own Docker image containing a simple website, run it in a container, and open it in a browser.
 
+## What I set out to do
+
+On Day 1, I ran images that were already made. On Day 2, I wanted to take the next step and make an image of my own. I used a small HTML page as the website, Apache to serve it, and a Dockerfile to describe how to put them together.
+
+By the end of this exercise, I wanted to:
+
+- Understand how a Dockerfile, image, and container fit together.
+- Create a simple website and put it in the Apache document folder.
+- Build and name a custom image.
+- Start a container and make the website available through a browser port.
+- Know what to check if the build, container, or webpage does not work.
+
 ## 1. What I learned
 
 Day 1 was about running an image that someone else had created. On Day 2, I created my own image using a **Dockerfile**.
@@ -15,6 +27,28 @@ Day 1 was about running an image that someone else had created. On Day 2, I crea
 I remember it this way: **Dockerfile = recipe, image = packaged result, container = running instance.**
 
 A Dockerfile makes the build repeatable. Docker needs build instructions to know what to start with and which files to include. For this project, the instructions are in a file named `Dockerfile`.
+
+### How the pieces fit together
+
+The website is a file on my computer. The Dockerfile tells Docker to start from an Apache image and copy that website into Apache's document directory. Docker builds those instructions into a new image. When I run that image, Docker creates a container, and Apache serves the copied page from inside it.
+
+```text
+index.html + Dockerfile
+          |
+          | docker build
+          v
+my-first-website:1.0 (image)
+          |
+          | docker run
+          v
+day2-web (container running Apache)
+          |
+          | port 8080 on my computer -> port 80 in the container
+          v
+     browser page
+```
+
+The image contains the website version that was present at build time. The running container is created from that image; it does not automatically track edits to the original file on my computer.
 
 ## 2. Create the project files
 
@@ -37,7 +71,11 @@ Get-Location
 Get-ChildItem
 ```
 
-I created `index.html` with my name, a welcome heading, a short introduction, and an emoji. This is the page Apache will display in the browser.
+`Get-Location` shows the folder where commands will run, and `Get-ChildItem` lists its files. I need to run the Docker build from `Day2`, because the final `.` in the build command means "use this current folder as the build context." The Dockerfile and `index.html` both need to be in that context for these instructions to work.
+
+I created `index.html` with a page title, a welcome heading, my name, and a short introduction. HTML elements such as `<h1>` make headings and `<p>` makes paragraphs. This is the page Apache will return when a browser requests the website.
+
+The Dockerfile and the HTML file have different roles: `index.html` is the content I want to show, while the Dockerfile explains how to package that content with a web server.
 
 **Screenshot — project files:**
 
@@ -59,6 +97,10 @@ What the two instructions mean:
 
 Docker knows the destination because the official `httpd` image is already configured to serve files from `/usr/local/apache2/htdocs/`.
 
+The `FROM` instruction is the base of my image: I do not need to install and configure Apache myself. The `COPY` instruction adds my page to that base image at build time. The source path, `index.html`, is relative to the build context, which is why the command should be run from the folder containing both files.
+
+The filename matters: Docker expects `Dockerfile` by default, with no `.txt` extension. If Windows hides file extensions, I can use `Get-ChildItem` in PowerShell to check the actual name.
+
 **Screenshot — Dockerfile and HTML:**
 
 ![Dockerfile and index.html](Day2/Screenshots/02-dockerfile-created.png)
@@ -77,11 +119,17 @@ docker build -t my-first-website:1.0 .
 
 Docker reads the Dockerfile, uses `httpd:2.4` as the starting image, copies in `index.html`, and saves the result as `my-first-website:1.0`. The first build may download the Apache image; Docker can reuse it for later builds.
 
-I checked that my image existed with:
+The name before the colon, `my-first-website`, identifies the image, and `1.0` is its tag. A tag helps me refer to a particular version. The dot at the end is important: it sends the current folder's files as the build context.
+
+I checked that my image existed and had the expected name with:
 
 ```powershell
 docker images
 ```
+
+If the build succeeds, the output from `docker images` should include `my-first-website` with the `1.0` tag. The image is the packaged result; it is not itself the running website. I still need to start a container from it.
+
+If a build fails, I can check the first error in the build output, confirm I am in the `Day2` folder, and verify that the filenames are exactly `Dockerfile` and `index.html`.
 
 **Screenshot — custom image built:**
 
@@ -105,17 +153,23 @@ Here is what each part does:
 
 The port format is **computer port : container port**. This mapping lets my browser reach Apache inside the container.
 
+The container gets the name `day2-web`, so I can use that name in later commands instead of looking up its generated ID. The `-d` option runs it in the background and returns me to the terminal. Port `80` is the web-server port inside the container; I publish it as `8080` on my computer so it does not need to use the same port number.
+
 I checked that the container was running with:
 
 ```powershell
 docker ps
 ```
 
+`docker ps` lists running containers. I can check that `day2-web` appears and that its port mapping includes `8080->80`. To include stopped containers too, I can use `docker ps -a`.
+
 Then I opened this address in my browser:
 
 [http://localhost:8080](http://localhost:8080)
 
 If the page appears, the image, container, Apache server, and port mapping are working together.
+
+When I visit `localhost:8080`, the request reaches port `8080` on my computer. Docker forwards it to port `80` in the container, where Apache serves `index.html`. Seeing my custom text in the browser confirms that the image was built from the intended files and the port is reachable.
 
 **Screenshot — running container:**
 
@@ -129,6 +183,16 @@ If the page appears, the image, container, Apache server, and port mapping are w
 
 I learned that it is easier to find a problem when I check each part separately.
 
+I can work through the setup in layers:
+
+1. **Docker available?** Run `docker version` and confirm it shows both client and server information.
+2. **Correct files and folder?** Run `Get-Location` and `Get-ChildItem` from PowerShell.
+3. **Image built?** Run `docker images` and look for `my-first-website:1.0`.
+4. **Container running?** Run `docker ps`; use `docker ps -a` if it is not listed.
+5. **Port published?** Run `docker port day2-web`.
+6. **Apache output or errors?** Check `docker logs day2-web`.
+7. **Browser request working?** Open `http://localhost:8080` and confirm the page is the expected one.
+
 | Problem or question | What I can check or do |
 |---|---|
 | Docker command is not working | Make sure Docker Desktop is running, then use `docker version` to check the client and server. |
@@ -139,7 +203,7 @@ I learned that it is easier to find a problem when I check each part separately.
 
 ### An important lesson: stop is not delete
 
-I ran:
+Stopping and removing a container are different operations. I can stop the website without deleting its container:
 
 ```powershell
 docker stop day2-web
@@ -159,6 +223,8 @@ These commands do different jobs:
 | `docker start day2-web` | Starts the stopped container again. |
 | `docker rm day2-web` | Deletes the stopped container. |
 | `docker rmi my-first-website:1.0` | Deletes the image, once no container is using it. |
+
+If I want to start the same container again, `docker start day2-web` reuses that container. If I want to use an image I just rebuilt, I need a new container because the existing container was created from the previous image version.
 
 ## 7. What happens when I change the HTML file?
 
@@ -181,6 +247,8 @@ To see my changes, I need to:
    ```
 
 4. Refresh `http://localhost:8080` in the browser.
+
+The rebuild updates the image tag, but a container that is already running continues to use the image it was created from. Removing that old container and running a new one makes the updated image take effect. The `docker rm -f` command force-removes the named container, so I should use it only when I am ready to replace that container.
 
 ### My reflection
 
